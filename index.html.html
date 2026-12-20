@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الظلمة – THE DARKNESS</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #050609; color: #f8fafc;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    #game-canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+    .hidden { display: none !important; }
+
+    /* تأثيرات الرعب البصرية */
+    #danger-vignette {
+      position: fixed; inset: 0; pointer-events: none; z-index: 12;
+      opacity: 0; transition: opacity 0.12s linear;
+      background: radial-gradient(circle at center, transparent 34%, rgba(127, 29, 29, 0.35) 72%, rgba(69, 10, 10, 0.88) 100%);
+    }
+    #chromatic-flash {
+      position: fixed; inset: 0; pointer-events: none; z-index: 14;
+      background: rgba(255, 255, 255, 0); transition: background 0.12s ease-out;
+    }
+
+    /* مؤشر المنتصف ورسالة التفاعل */
+    #crosshair {
+      position: fixed; top: 50%; left: 50%; width: 8px; height: 8px;
+      margin: -4px 0 0 -4px; border-radius: 50%;
+      background: rgba(248, 250, 252, 0.75); box-shadow: 0 0 8px rgba(255,255,255,0.6);
+      pointer-events: none; z-index: 18;
+    }
+    #prompt {
+      position: fixed; bottom: 92px; left: 50%; transform: translateX(-50%);
+      z-index: 22; pointer-events: none;
+      background: rgba(9, 10, 14, 0.88); border: 1px solid rgba(250, 204, 21, 0.55);
+      color: #fef08a; padding: 8px 16px; border-radius: 10px; font-weight: 700; font-size: 0.95rem;
+    }
+
+    /* واجهة HUD */
+    #hud {
+      position: fixed; inset: 0; pointer-events: none; z-index: 20;
+      padding: 14px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .hud-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+    .hud-panel {
+      background: rgba(9, 10, 14, 0.82); border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 12px; padding: 10px 14px; min-width: 112px; backdrop-filter: blur(6px);
+    }
+    .hud-title { font-size: 0.72rem; color: #94a3b8; margin-bottom: 3px; }
+    .hud-val { font-size: 1.15rem; font-weight: 800; color: #f8fafc; }
+
+    /* رادار صغير للخطر والمفاتيح */
+    #radar {
+      width: 112px; height: 112px; border-radius: 50%;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(6, 7, 10, 0.85);
+    }
+
+    .hud-bottom { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .stamina-wrap {
+      width: min(340px, 84vw); height: 12px; border-radius: 999px; overflow: hidden;
+      background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.35);
+    }
+    #stamina-bar {
+      width: 100%; height: 100%;
+      background: linear-gradient(90deg, #dc2626, #f59e0b, #22c55e);
+      transition: width 0.08s linear;
+    }
+
+    /* القوائم */
+    .overlay {
+      position: fixed; inset: 0; z-index: 40;
+      background: radial-gradient(circle at center, rgba(17, 24, 39, 0.92), rgba(3, 4, 7, 0.98));
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 16px; padding: 20px; text-align: center;
+    }
+    .overlay h1 {
+      font-size: clamp(2.2rem, 7vw, 4.2rem); letter-spacing: 3px;
+      color: #f8fafc; text-shadow: 0 0 28px rgba(220, 38, 38, 0.55);
+    }
+    .overlay p.sub { max-width: 560px; color: #cbd5e1; line-height: 1.7; font-size: 1rem; }
+
+    .controls-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 8px; max-width: 620px; width: 100%;
+    }
+    .ctrl-item {
+      background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 10px; padding: 8px 12px; font-size: 0.86rem; color: #e2e8f0;
+    }
+
+    /* اختيار المراحل (1 إلى 20) */
+    .levels-wrap {
+      max-width: 620px; width: 100%;
+      background: rgba(9, 10, 14, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 14px; padding: 12px;
+    }
+    .levels-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.85rem; color: #cbd5e1; margin-bottom: 10px;
+    }
+    .levels-grid {
+      display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px;
+    }
+    .lvl-btn {
+      padding: 8px 0; font-size: 0.85rem; border-radius: 8px;
+      background: #1f2937; color: #f8fafc; box-shadow: none;
+      border: 1px solid rgba(255,255,255,0.14);
+    }
+    .lvl-btn.active { background: #dc2626; border-color: #fca5a5; }
+    .lvl-btn.cleared { background: #14532d; border-color: #4ade80; color: #dcfce7; }
+    .lvl-btn.locked { opacity: 0.42; cursor: not-allowed; background: #0f172a; }
+    @media (max-width: 600px) {
+      .levels-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    }
+
+    /* شاشة اختيار المنصة وأزرار تحكم الموبايل */
+    .platform-box {
+      display: flex; gap: 14px; flex-wrap: wrap; justify-content: center;
+      max-width: 560px; width: 100%;
+    }
+    .platform-card {
+      flex: 1 1 210px; padding: 18px 20px; border-radius: 14px;
+      background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #f8fafc; box-shadow: none; display: flex; flex-direction: column; gap: 6px;
+      align-items: center;
+    }
+    .platform-card.selected {
+      border-color: #ef4444; background: rgba(127, 29, 29, 0.35);
+      box-shadow: 0 0 22px rgba(220, 38, 38, 0.35);
+    }
+    .platform-sub { font-size: 0.84rem; color: #cbd5e1; font-weight: 500; }
+
+    #mobile-controls {
+      position: fixed; inset: 0; pointer-events: none; z-index: 26;
+      padding: 16px; display: flex; justify-content: space-between; align-items: flex-end;
+    }
+    .mobile-pad {
+      display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 56px);
+      gap: 6px; pointer-events: auto; margin-bottom: 18px;
+    }
+    .m-btn {
+      padding: 0; border-radius: 12px; font-size: 1rem; font-weight: 800;
+      background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: none; touch-action: none;
+    }
+    .m-empty { visibility: hidden; }
+    .mobile-actions {
+      display: flex; flex-direction: column; gap: 8px; pointer-events: auto; margin-bottom: 18px;
+    }
+    .m-act {
+      padding: 12px 16px; border-radius: 12px; font-size: 0.9rem; font-weight: 800;
+      background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(250, 204, 21, 0.45);
+      box-shadow: none; touch-action: none;
+    }
+    .m-act.sprint { border-color: rgba(239, 68, 68, 0.65); }
+
+    button {
+      border: none; border-radius: 12px; padding: 12px 26px; font-size: 1rem; font-weight: 800;
+      cursor: pointer; background: linear-gradient(135deg, #dc2626, #991b1b); color: #f8fafc;
+      box-shadow: 0 6px 20px rgba(220, 38, 38, 0.35); transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    button:hover { filter: brightness(1.08); }
+    button:active { transform: scale(0.96); }
+    button.secondary {
+      background: rgba(30, 41, 59, 0.92); color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.3); box-shadow: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="danger-vignette"></div>
+  <div id="chromatic-flash"></div>
+  <div id="crosshair" class="hidden"></div>
+  <div id="prompt" class="hidden"></div>
+
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div class="hud-panel">
+          <div class="hud-title">المرحلة</div>
+          <div class="hud-val" id="hud-level">1 / 20</div>
+        </div>
+        <div class="hud-panel">
+          <div class="hud-title">المفاتيح</div>
+          <div class="hud-val" id="hud-keys">0 / 5</div>
+        </div>
+        <div class="hud-panel">
+          <div class="hud-title">الهدف</div>
+          <div class="hud-val" id="hud-goal">اجمع 5 مفاتيح</div>
+        </div>
+        <div class="hud-panel">
+          <div class="hud-title">الظل</div>
+          <div class="hud-val" id="hud-shadow">بعيد</div>
+        </div>
+      </div>
+      <canvas id="radar" width="112" height="112"></canvas>
+    </div>
+    <div class="hud-bottom">
+      <div class="stamina-wrap">
+        <div id="stamina-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- شاشة اختيار المنصة أولًا -->
+  <div id="platform-screen" class="overlay">
+    <h1>الظلمة – THE DARKNESS</h1>
+    <p class="sub">اختر جهازك أولًا قبل عرض المراحل والبدء:</p>
+    <div class="platform-box">
+      <button type="button" id="choose-pc" class="platform-card">
+        <span>كمبيوتر (PC)</span>
+        <span class="platform-sub">WASD + الماوس + Shift + Space</span>
+      </button>
+      <button type="button" id="choose-mobile" class="platform-card">
+        <span>موبايل (Mobile)</span>
+        <span class="platform-sub">أزرار لمس + سحب للنظر حولك</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- القائمة الرئيسية -->
+  <div id="start-screen" class="overlay hidden">
+    <h1>الظلمة – THE DARKNESS</h1>
+    <p class="sub">
+      أنت داخل بيت مهجور واسع و20 مرحلة متغيرة. اجمع <strong>5 مفاتيح</strong> لفتح باب الخروج والهروب —
+      لكن احذر: كل ما تجمع مفتاح يغضب الظل ويزداد شراسة.
+    </p>
+    <div class="controls-grid" id="controls-grid-pc">
+      <div class="ctrl-item"><strong>WASD</strong> : حركة</div>
+      <div class="ctrl-item"><strong>Shift</strong> : جري</div>
+      <div class="ctrl-item"><strong>Space</strong> : قفز</div>
+      <div class="ctrl-item"><strong>E</strong> : مفتاح / باب / ممر سري</div>
+      <div class="ctrl-item"><strong>F</strong> : تشغيل/إطفاء الفلاش</div>
+      <div class="ctrl-item"><strong>الماوس</strong> : تحريك الرأس</div>
+    </div>
+    <div class="controls-grid hidden" id="controls-grid-mobile">
+      <div class="ctrl-item"><strong>الأسهم</strong> : حركة</div>
+      <div class="ctrl-item"><strong>سحب الشاشة</strong> : تحريك الرأس</div>
+      <div class="ctrl-item"><strong>جري / قفز</strong> : حركة سريعة</div>
+      <div class="ctrl-item"><strong>تفاعل</strong> : مفتاح / باب / ممر سري</div>
+      <div class="ctrl-item"><strong>فلاش</strong> : تشغيل/إطفاء</div>
+    </div>
+    <div class="levels-wrap">
+      <div class="levels-head">
+        <span>المراحل (يجب إنهاء كل مرحلة لفتح التالية)</span>
+        <span id="levels-progress">المفتوح: 1 / 20</span>
+      </div>
+      <div class="levels-grid" id="levels-grid"></div>
+    </div>
+    <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;">
+      <button id="btn-start">Start</button>
+      <button id="btn-change-platform" class="secondary">تغيير الجهاز</button>
+      <button id="btn-mute" class="secondary">الصوت: تشغيل</button>
+    </div>
+  </div>
+
+  <!-- تحكم الموبايل الافتراضي -->
+  <div id="mobile-controls" class="hidden">
+    <div class="mobile-pad">
+      <div class="m-empty"></div>
+      <button type="button" class="m-btn" data-key="KeyW">▲</button>
+      <div class="m-empty"></div>
+      <button type="button" class="m-btn" data-key="KeyA">◀</button>
+      <button type="button" class="m-btn" data-key="KeyS">▼</button>
+      <button type="button" class="m-btn" data-key="KeyD">▶</button>
+      <div class="m-empty"></div>
+      <div class="m-empty"></div>
+      <div class="m-empty"></div>
+    </div>
+    <div class="mobile-actions">
+      <button type="button" class="m-act" id="m-interact">تفاعل (E)</button>
+      <button type="button" class="m-act sprint" id="m-sprint">جري</button>
+      <button type="button" class="m-act" id="m-jump">قفز</button>
+      <button type="button" class="m-act" id="m-flash">فلاش</button>
+    </div>
+  </div>
+
+  <!-- شاشة الخسارة -->
+  <div id="gameover-screen" class="overlay hidden">
+    <h1 style="color:#ef4444;">أمسك بك الظل</h1>
+    <p class="sub" id="gameover-reason">لم تستطع الهروب من الظلمة. جمعت 0 من 5 مفاتيح.</p>
+    <button id="btn-retry-lose">إعادة اللعب</button>
+  </div>
+
+  <!-- شاشة الفوز -->
+  <div id="victory-screen" class="overlay hidden">
+    <h1 style="color:#4ade80;">نجوت من الظلمة</h1>
+    <p class="sub" id="victory-summary">فتحت بوابة الخروج وهربت قبل أن يمسك بك الظل.</p>
+    <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;">
+      <button id="btn-next-level">المرحلة التالية</button>
+      <button id="btn-retry-win" class="secondary">إعادة المرحلة</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // 1. نظام الصوت الإجرائي (Web Audio API)
+      // =========================================================
+      class HorrorAudio {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.stepTimer = 0;
+          this.shadowStepTimer = 0;
+          this.breathTimer = 0;
+          this.droneStarted = false;
+          this.droneGain = null;
+          this.heartbeatGain = null;
+        }
+        init() {
+          if (this.ctx) {
+            if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+            return;
+          }
+          try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AC();
+            this.setupAmbience();
+          } catch (e) {}
+        }
+        setupAmbience() {
+          if (!this.ctx || this.droneStarted) return;
+          try {
+            this.droneStarted = true;
+            const osc = this.ctx.createOscillator();
+            osc.type = 'sawtooth';
+            osc.frequency.value = 42;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = 115;
+            this.droneGain = this.ctx.createGain();
+            this.droneGain.gain.value = this.muted ? 0 : 0.03;
+            osc.connect(filter);
+            filter.connect(this.droneGain);
+            this.droneGain.connect(this.ctx.destination);
+            osc.start();
+
+            const hb = this.ctx.createOscillator();
+            hb.type = 'sine';
+            hb.frequency.value = 60;
+            this.heartbeatGain = this.ctx.createGain();
+            this.heartbeatGain.gain.value = 0;
+            hb.connect(this.heartbeatGain);
+            this.heartbeatGain.connect(this.ctx.destination);
+            hb.start();
+          } catch (e) {}
+        }
+        setMuted(m) {
+          this.muted = Boolean(m);
+          if (this.droneGain && this.ctx) {
+            this.droneGain.gain.setTargetAtTime(this.muted ? 0 : 0.03, this.ctx.currentTime, 0.05);
+          }
+          if (this.heartbeatGain && this.ctx && this.muted) {
+            this.heartbeatGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+          }
+        }
+        tone(freq, dur, type = 'sine', vol = 0.08, endFreq = null) {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
+            gain.gain.setValueAtTime(vol, now);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + dur + 0.02);
+          } catch (e) {}
+        }
+        playKeyPickup() {
+          this.tone(520, 0.14, 'triangle', 0.12, 880);
+          setTimeout(() => this.tone(780, 0.22, 'sine', 0.1, 1180), 90);
+        }
+        playDoor(open = true) {
+          this.tone(open ? 140 : 95, 0.24, 'sawtooth', 0.09, open ? 230 : 60);
+        }
+        playRageRoar() {
+          this.tone(92, 0.55, 'sawtooth', 0.16, 38);
+          this.tone(145, 0.4, 'square', 0.07, 52);
+          this.tone(64, 0.7, 'triangle', 0.14, 28);
+        }
+        playSearchGrowl() {
+          this.tone(76, 0.35, 'sawtooth', 0.08, 44);
+        }
+        playJumpscare() {
+          this.tone(190, 0.65, 'sawtooth', 0.24, 55);
+          this.tone(620, 0.45, 'square', 0.14, 120);
+        }
+        update(dt, moving, sprinting, shadowDist, stamina) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+
+          const danger = Math.max(0, Math.min(1, 1 - shadowDist / 26));
+          if (this.heartbeatGain) {
+            const pulse = danger > 0.15 ? (0.5 + 0.5 * Math.sin(now * (5 + danger * 9))) * danger * 0.14 : 0;
+            this.heartbeatGain.gain.setTargetAtTime(pulse, now, 0.06);
+          }
+          if (this.droneGain) {
+            this.droneGain.gain.setTargetAtTime(0.025 + danger * 0.065, now, 0.1);
+          }
+
+          if (moving) {
+            this.stepTimer -= dt;
+            if (this.stepTimer <= 0) {
+              this.stepTimer = sprinting ? 0.29 : 0.46;
+              this.tone(sprinting ? 125 : 100, 0.08, 'triangle', sprinting ? 0.08 : 0.05, 55);
+            }
+          } else {
+            this.stepTimer = 0.05;
+          }
+
+          if (sprinting || stamina < 25) {
+            this.breathTimer -= dt;
+            if (this.breathTimer <= 0) {
+              this.breathTimer = sprinting ? 0.95 : 1.45;
+              this.tone(240, 0.25, 'sine', 0.03, 160);
+            }
+          }
+
+          if (shadowDist < 34) {
+            this.shadowStepTimer -= dt;
+            if (this.shadowStepTimer <= 0) {
+              const rate = Math.max(0.24, Math.min(1.05, shadowDist / 28));
+              this.shadowStepTimer = rate;
+              const vol = Math.min(0.18, (1 - shadowDist / 34) * 0.17);
+              this.tone(68, 0.16, 'sawtooth', vol, 36);
+            }
+          }
+        }
+      }
+      const audio = new HorrorAudio();
+
+      // =========================================================
+      // 2. إعداد مشهد Three.js والكاميرا والفلاش
+      // =========================================================
+      const canvas = document.getElementById('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x050609);
+      scene.fog = new THREE.FogExp2(0x050609, 0.052);
+
+      const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 140);
+      scene.add(camera);
+
+      scene.add(new THREE.AmbientLight(0x1f2937, 0.45));
+
+      const flashlight = new THREE.SpotLight(0xfff7e6, 3.2, 34, Math.PI / 5.2, 0.55, 1.35);
+      flashlight.position.set(0, 0, 0);
+      const flashlightTarget = new THREE.Object3D();
+      flashlightTarget.position.set(0, -0.08, -12);
+      camera.add(flashlight);
+      camera.add(flashlightTarget);
+      flashlight.target = flashlightTarget;
+
+      const playerAura = new THREE.PointLight(0x94a3b8, 0.55, 7.5, 1.8);
+      camera.add(playerAura);
+
+      // =========================================================
+      // 3. مولّد 20 مرحلة بمتاهات متغيرة ومتدرجة الصعوبة
+      // =========================================================
+      const TOTAL_LEVELS = 20;
+      const STORAGE_KEY = 'the_darkness_unlocked_level_v1';
+
+      function loadUnlockedLevel() {
+        try {
+          const v = parseInt(localStorage.getItem(STORAGE_KEY) || '1', 10);
+          return Number.isFinite(v) ? Math.max(1, Math.min(TOTAL_LEVELS, v)) : 1;
+        } catch (e) {
+          return 1;
+        }
+      }
+      function saveUnlockedLevel(lvl) {
+        try { localStorage.setItem(STORAGE_KEY, String(Math.max(1, Math.min(TOTAL_LEVELS, lvl)))); } catch (e) {}
+      }
+
+      let unlockedLevel = loadUnlockedLevel();
+      let currentLevel = unlockedLevel;
+
+      function seededRandom(seed) {
+        let s = seed % 2147483647;
+        if (s <= 0) s += 2147483646;
+        return () => {
+          s = (s * 16807) % 2147483647;
+          return (s - 1) / 2147483646;
+        };
+      }
+
+      function generateLevelLayout(levelNum) {
+        const rand = seededRandom(levelNum * 9973 + 1337);
+        const size = Math.min(25, 13 + Math.floor((levelNum - 1) / 2) * 2);
+        const grid = Array.from({ length: size }, () => Array(size).fill(1));
+
+        const stack = [[1, 1]];
+        grid[1][1] = 0;
+        const dirs = [[0, 2], [2, 0], [0, -2], [-2, 0]];
+
+        while (stack.length > 0) {
+          const [r, c] = stack[stack.length - 1];
+          const shuffled = dirs.slice().sort(() => rand() - 0.5);
+          let carved = false;
+          for (const [dr, dc] of shuffled) {
+            const nr = r + dr, nc = c + dc;
+            if (nr > 0 && nr < size - 1 && nc > 0 && nc < size - 1 && grid[nr][nc] === 1) {
+              grid[r + dr / 2][c + dc / 2] = 0;
+              grid[nr][nc] = 0;
+              stack.push([nr, nc]);
+              carved = true;
+              break;
+            }
+          }
+          if (!carved) stack.pop();
+        }
+
+        const extraOpen = Math.floor(size * (1.2 + (levelNum % 4) * 0.45));
+        for (let i = 0; i < extraOpen; i++) {
+          const r = 1 + Math.floor(rand() * (size - 2));
+          const c = 1 + Math.floor(rand() * (size - 2));
+          grid[r][c] = 0;
+        }
+
+        const startR = Math.floor(size / 2);
+        const startC = Math.floor(size / 2);
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            grid[startR + dr][startC + dc] = 0;
+          }
+        }
+
+        const secretCount = 3 + (levelNum % 5);
+        let placedSecrets = 0;
+        for (let tries = 0; tries < 250 && placedSecrets < secretCount; tries++) {
+          const r = 2 + Math.floor(rand() * (size - 4));
+          const c = 2 + Math.floor(rand() * (size - 4));
+          if (grid[r][c] === 1) {
+            const horizOpen = grid[r][c - 1] === 0 && grid[r][c + 1] === 0;
+            const vertOpen = grid[r - 1][c] === 0 && grid[r + 1][c] === 0;
+            if (horizOpen || vertOpen) {
+              grid[r][c] = 2;
+              placedSecrets++;
+            }
+          }
+        }
+
+        const exitC = Math.floor(size / 2);
+        grid[0][exitC] = 3;
+        grid[1][exitC] = 0;
+
+        const candidates = [];
+        for (let r = 1; r < size - 1; r++) {
+          for (let c = 1; c < size - 1; c++) {
+            if (grid[r][c] === 0 && Math.hypot(r - startR, c - startC) >= 3.5) {
+              candidates.push([r, c]);
+            }
+          }
+        }
+        const keyCoords = [];
+        const minKeyDist = Math.max(4.5, size * 0.34);
+        for (let k = 0; k < 5 && candidates.length > 0; k++) {
+          let bestIdx = -1;
+          let bestScore = -1;
+          for (let i = 0; i < candidates.length; i++) {
+            const [cr, cc] = candidates[i];
+            const distFromStart = Math.hypot(cr - startR, cc - startC);
+            let minDistToKeys = Infinity;
+            for (const [kr, kc] of keyCoords) {
+              const d = Math.hypot(cr - kr, cc - kc);
+              if (d < minDistToKeys) minDistToKeys = d;
+            }
+            const score = (keyCoords.length === 0 ? distFromStart : minDistToKeys) + rand() * 1.35;
+            if (minDistToKeys >= minKeyDist * 0.65 && score > bestScore) {
+              bestScore = score;
+              bestIdx = i;
+            }
+          }
+          if (bestIdx === -1) {
+            for (let i = 0; i < candidates.length; i++) {
+              const [cr, cc] = candidates[i];
+              let minDistToKeys = Infinity;
+              for (const [kr, kc] of keyCoords) {
+                minDistToKeys = Math.min(minDistToKeys, Math.hypot(cr - kr, cc - kc));
+              }
+              const score = minDistToKeys + rand() * 0.5;
+              if (score > bestScore) {
+                bestScore = score;
+                bestIdx = i;
+              }
+            }
+          }
+          if (bestIdx !== -1) {
+            keyCoords.push(candidates.splice(bestIdx, 1)[0]);
+          }
+        }
+        while (keyCoords.length < 5) keyCoords.push([1, 1]);
+
+        const shadowStart = [size - 2, size - 2];
+        grid[shadowStart[0]][shadowStart[1]] = 0;
+
+        return { grid, size, startR, startC, exitC, keyCoords, shadowStart };
+      }
+
+      // =========================================================
+      // 4. بناء العالم والمفاتيح والأبواب
+      // =========================================================
+      const CELL = 4.2;
+      const WALL_H = 3.8;
+      let ROWS = 13, COLS = 13;
+      let MAP_LAYOUT = [];
+      let EXIT_CELL = [0, 6];
+      let PLAYER_START_CELL = [6, 6];
+      let SHADOW_START_CELL = [11, 11];
+
+      function createConcreteTexture(base, accent) {
+        const c = document.createElement('canvas');
+        c.width = 128; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = base;
+        ctx.fillRect(0, 0, 128, 128);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 128; i += 32) {
+          ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 128); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(128, i); ctx.stroke();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+      const wallTex = createConcreteTexture('#23272f', '#323844');
+      const floorTex = createConcreteTexture('#16191f', '#1f242d');
+
+      const worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      const wallGeo = new THREE.BoxGeometry(CELL, WALL_H, CELL);
+      const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
+      const crateMat = new THREE.MeshLambertMaterial({ color: 0x3b2f26 });
+      const keyGeo = new THREE.OctahedronGeometry(0.36, 0);
+      const keyMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
+      let secretDoors = [];
+      let exitDoorMesh = null;
+      let exitOpen = false;
+      let wallBoxes = [];
+      let keysData = [];
+      let batsData = [];
+
+      function cellToWorld(r, c) {
+        return { x: c * CELL, z: r * CELL };
+      }
+      function worldToCell(x, z) {
+        return {
+          r: Math.max(0, Math.min(ROWS - 1, Math.round(z / CELL))),
+          c: Math.max(0, Math.min(COLS - 1, Math.round(x / CELL)))
+        };
+      }
+
+      function clearWorldGroup() {
+        while (worldGroup.children.length > 0) {
+          worldGroup.remove(worldGroup.children[0]);
+        }
+        secretDoors = [];
+        wallBoxes = [];
+        keysData = [];
+        batsData = [];
+        exitDoorMesh = null;
+        exitOpen = false;
+      }
+
+      function buildLevel(levelNum) {
+        clearWorldGroup();
+        const lvlData = generateLevelLayout(levelNum);
+        MAP_LAYOUT = lvlData.grid;
+        ROWS = lvlData.size;
+        COLS = lvlData.size;
+        EXIT_CELL = [0, lvlData.exitC];
+        PLAYER_START_CELL = [lvlData.startR, lvlData.startC];
+        SHADOW_START_CELL = lvlData.shadowStart;
+
+        floorTex.repeat.set(COLS, ROWS);
+        const floorMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(COLS * CELL, ROWS * CELL),
+          new THREE.MeshLambertMaterial({ map: floorTex })
+        );
+        floorMesh.rotation.x = -Math.PI / 2;
+        floorMesh.position.set((COLS * CELL) / 2 - CELL / 2, 0, (ROWS * CELL) / 2 - CELL / 2);
+        worldGroup.add(floorMesh);
+
+        const ceilMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(COLS * CELL, ROWS * CELL),
+          new THREE.MeshLambertMaterial({ color: 0x0b0d12 })
+        );
+        ceilMesh.rotation.x = Math.PI / 2;
+        ceilMesh.position.set((COLS * CELL) / 2 - CELL / 2, WALL_H, (ROWS * CELL) / 2 - CELL / 2);
+        worldGroup.add(ceilMesh);
+
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const val = MAP_LAYOUT[r][c];
+            const pos = cellToWorld(r, c);
+            if (val === 1) {
+              const m = new THREE.Mesh(wallGeo, wallMat);
+              m.position.set(pos.x, WALL_H / 2, pos.z);
+              worldGroup.add(m);
+              wallBoxes.push({ minX: pos.x - CELL / 2, maxX: pos.x + CELL / 2, minZ: pos.z - CELL / 2, maxZ: pos.z + CELL / 2 });
+            } else if (val === 2) {
+              const secretMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(CELL, WALL_H, CELL * 0.45),
+                new THREE.MeshLambertMaterial({ color: 0x3f2e21 })
+              );
+              secretMesh.position.set(pos.x, WALL_H / 2, pos.z);
+              worldGroup.add(secretMesh);
+              secretDoors.push({ r, c, x: pos.x, z: pos.z, open: false, mesh: secretMesh });
+            } else if (val === 3) {
+              exitDoorMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(CELL * 0.95, WALL_H * 0.85, 0.55),
+                new THREE.MeshLambertMaterial({ color: 0x7f1d1d, emissive: 0x3b0707 })
+              );
+              exitDoorMesh.position.set(pos.x, WALL_H * 0.425, pos.z);
+              worldGroup.add(exitDoorMesh);
+            }
+          }
+        }
+
+        const lampSpots = [
+          [1, Math.floor(COLS / 2)],
+          [Math.floor(ROWS / 2), Math.floor(COLS / 2)],
+          [ROWS - 2, Math.floor(COLS / 2)],
+          [Math.floor(ROWS / 2), 1],
+          [Math.floor(ROWS / 2), COLS - 2]
+        ];
+        lampSpots.forEach(([r, c]) => {
+          const p = cellToWorld(r, c);
+          const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.14, 0.6), new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
+          bulb.position.set(p.x, WALL_H - 0.1, p.z);
+          worldGroup.add(bulb);
+          const light = new THREE.PointLight(0xffd28a, 0.8, 11, 1.8);
+          light.position.set(p.x, WALL_H - 0.4, p.z);
+          worldGroup.add(light);
+        });
+
+        const batMat = new THREE.MeshBasicMaterial({ color: 0x111318 });
+        const batWingGeo = new THREE.BoxGeometry(0.45, 0.04, 0.22);
+        const batBodyGeo = new THREE.SphereGeometry(0.11, 8, 8);
+        let batsPlaced = 0;
+        for (let r = 1; r < ROWS - 1 && batsPlaced < 10; r += 2) {
+          for (let c = 1; c < COLS - 1 && batsPlaced < 10; c += 3) {
+            if (MAP_LAYOUT[r][c] === 0 && Math.hypot(r - PLAYER_START_CELL[0], c - PLAYER_START_CELL[1]) > 2.5) {
+              const p = cellToWorld(r, c);
+              const batGroup = new THREE.Group();
+              const hangY = WALL_H - 0.35;
+              batGroup.position.set(p.x + (batsPlaced % 2 === 0 ? 0.5 : -0.5), hangY, p.z);
+
+              const body = new THREE.Mesh(batBodyGeo, batMat);
+              batGroup.add(body);
+
+              const leftWing = new THREE.Mesh(batWingGeo, batMat);
+              leftWing.position.set(-0.24, 0.02, 0);
+              batGroup.add(leftWing);
+
+              const rightWing = new THREE.Mesh(batWingGeo, batMat);
+              rightWing.position.set(0.24, 0.02, 0);
+              batGroup.add(rightWing);
+
+              worldGroup.add(batGroup);
+              batsData.push({
+                group: batGroup,
+                leftWing,
+                rightWing,
+                baseY: hangY,
+                phase: batsPlaced * 1.1,
+                scaredTimer: 0
+              });
+              batsPlaced++;
+            }
+          }
+        }
+
+        const propCoords = [
+          [PLAYER_START_CELL[0] - 1, PLAYER_START_CELL[1] - 1],
+          [PLAYER_START_CELL[0] + 1, PLAYER_START_CELL[1] + 1]
+        ];
+        propCoords.forEach(([r, c]) => {
+          if (MAP_LAYOUT[r]?.[c] === 0) {
+            const p = cellToWorld(r, c);
+            const crate = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.1, 1.2), crateMat);
+            crate.position.set(p.x, 0.55, p.z);
+            worldGroup.add(crate);
+            wallBoxes.push({ minX: p.x - 0.62, maxX: p.x + 0.62, minZ: p.z - 0.62, maxZ: p.z + 0.62 });
+          }
+        });
+
+        lvlData.keyCoords.forEach(([r, c], idx) => {
+          const p = cellToWorld(r, c);
+          const mesh = new THREE.Mesh(keyGeo, keyMat);
+          mesh.position.set(p.x, 1.15, p.z);
+          worldGroup.add(mesh);
+          const glow = new THREE.PointLight(0xfacc15, 0.6, 5);
+          glow.position.set(0, 0.2, 0);
+          mesh.add(glow);
+          keysData.push({ id: idx, r, c, x: p.x, z: p.z, collected: false, mesh });
+        });
+      }
+
+      // =========================================================
+      // 5. كائن الظل + BFS Pathfinding
+      // =========================================================
+      const shadowGroup = new THREE.Group();
+      const shadowMat = new THREE.MeshBasicMaterial({ color: 0x040406 });
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 1.55, 10), shadowMat);
+      torso.position.y = 1.15;
+      shadowGroup.add(torso);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 10), shadowMat);
+      head.position.y = 2.15;
+      shadowGroup.add(head);
+
+      const armGeo = new THREE.CylinderGeometry(0.075, 0.05, 1.05, 8);
+      const leftArm = new THREE.Mesh(armGeo, shadowMat);
+      leftArm.position.set(-0.46, 1.52, 0.36);
+      leftArm.rotation.x = Math.PI * 0.42;
+      leftArm.rotation.z = -0.18;
+      shadowGroup.add(leftArm);
+
+      const rightArm = new THREE.Mesh(armGeo, shadowMat);
+      rightArm.position.set(0.46, 1.52, 0.36);
+      rightArm.rotation.x = Math.PI * 0.42;
+      rightArm.rotation.z = 0.18;
+      shadowGroup.add(rightArm);
+
+      const auraMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.56, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0x1a0505, transparent: true, opacity: 0.35 })
+      );
+      auraMesh.position.y = 2.12;
+      shadowGroup.add(auraMesh);
+
+      const shadowFaceLight = new THREE.PointLight(0xdc2626, 1.4, 6.5, 1.7);
+      shadowFaceLight.position.set(0, 2.15, 0.65);
+      shadowGroup.add(shadowFaceLight);
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+      [-0.095, 0.095].forEach((ex) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.058, 8, 8), eyeMat);
+        eye.position.set(ex, 2.18, 0.25);
+        shadowGroup.add(eye);
+      });
+      const mouthMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.07, 0.06),
+        new THREE.MeshBasicMaterial({ color: 0x450a0a })
+      );
+      mouthMesh.position.set(0, 2.02, 0.25);
+      shadowGroup.add(mouthMesh);
+      scene.add(shadowGroup);
+
+      function isCellWalkableForShadow(r, c) {
+        if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return false;
+        const val = MAP_LAYOUT[r][c];
+        if (val === 1 || val === 3) return false;
+        if (val === 2) {
+          const sd = secretDoors.find(d => d.r === r && d.c === c);
+          return Boolean(sd && sd.open);
+        }
+        return true;
+      }
+
+      function computeNextShadowCell(startR, startC, goalR, goalC) {
+        if (startR === goalR && startC === goalC) return null;
+        const visited = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
+        const parent = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+        const queue = [[startR, startC]];
+        visited[startR][startC] = true;
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        let found = false;
+
+        while (queue.length > 0) {
+          const [r, c] = queue.shift();
+          if (r === goalR && c === goalC) { found = true; break; }
+          for (const [dr, dc] of dirs) {
+            const nr = r + dr, nc = c + dc;
+            if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && !visited[nr][nc] && isCellWalkableForShadow(nr, nc)) {
+              visited[nr][nc] = true;
+              parent[nr][nc] = [r, c];
+              queue.push([nr, nc]);
+            }
+          }
+        }
+        if (!found) return [goalR, goalC];
+        let cur = [goalR, goalC];
+        while (parent[cur[0]][cur[1]] && !(parent[cur[0]][cur[1]][0] === startR && parent[cur[0]][cur[1]][1] === startC)) {
+          cur = parent[cur[0]][cur[1]];
+        }
+        return cur;
+      }
+
+      // =========================================================
+      // 6. حالة اللعبة والتحكم
+      // =========================================================
+      const player = {
+        pos: new THREE.Vector3(6 * CELL, 1.72, 6 * CELL),
+        velY: 0,
+        yaw: 0,
+        pitch: 0,
+        stamina: 100,
+        flashlightOn: true,
+        grounded: true
+      };
+
+      const shadow = {
+        pos: new THREE.Vector3(11 * CELL, 0, 11 * CELL),
+        chaseTime: 0,
+        repathTimer: 0,
+        nextCell: null,
+        rageTimer: 0,
+        rageStacks: 0,
+        aiState: 'hunt',
+        searchTimer: 0,
+        searchGrowlCooldown: 0,
+        lastKnownCell: null,
+        lastKnownPos: null
+      };
+
+      let gameState = 'menu';
+      let platformMode = null;
+      let jumpscareTimer = 0;
+      let proxShake = 0;
+      const keysPressed = {};
+      let isDragging = false, lastX = 0, lastY = 0;
+      let touchLookId = null, lastTouchX = 0, lastTouchY = 0;
+
+      const elPlatform = document.getElementById('platform-screen');
+      const elStart = document.getElementById('start-screen');
+      const elGameOver = document.getElementById('gameover-screen');
+      const elVictory = document.getElementById('victory-screen');
+      const elHud = document.getElementById('hud');
+      const elMobileControls = document.getElementById('mobile-controls');
+      const elCrosshair = document.getElementById('crosshair');
+      const elPrompt = document.getElementById('prompt');
+      const elVignette = document.getElementById('danger-vignette');
+      const elFlash = document.getElementById('chromatic-flash');
+      const radarCtx = document.getElementById('radar').getContext('2d');
+
+      function applyPlatformUI() {
+        const isMobile = platformMode === 'mobile';
+        document.getElementById('choose-pc').classList.toggle('selected', platformMode === 'pc');
+        document.getElementById('choose-mobile').classList.toggle('selected', isMobile);
+        document.getElementById('controls-grid-pc').classList.toggle('hidden', isMobile);
+        document.getElementById('controls-grid-mobile').classList.toggle('hidden', !isMobile);
+      }
+
+      document.getElementById('choose-pc').addEventListener('click', () => {
+        platformMode = 'pc';
+        applyPlatformUI();
+        elPlatform.classList.add('hidden');
+        elStart.classList.remove('hidden');
+      });
+
+      document.getElementById('choose-mobile').addEventListener('click', () => {
+        platformMode = 'mobile';
+        applyPlatformUI();
+        elPlatform.classList.add('hidden');
+        elStart.classList.remove('hidden');
+      });
+
+      document.getElementById('btn-change-platform').addEventListener('click', () => {
+        elStart.classList.add('hidden');
+        elPlatform.classList.remove('hidden');
+      });
+
+      function renderLevelSelector() {
+        const gridEl = document.getElementById('levels-grid');
+        const progEl = document.getElementById('levels-progress');
+        if (!gridEl) return;
+        if (progEl) progEl.textContent = `المفتوح: ${unlockedLevel} / ${TOTAL_LEVELS}`;
+        gridEl.innerHTML = '';
+        for (let lvl = 1; lvl <= TOTAL_LEVELS; lvl++) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'lvl-btn';
+          btn.textContent = String(lvl);
+          const locked = lvl > unlockedLevel;
+          if (locked) btn.classList.add('locked');
+          if (lvl < unlockedLevel) btn.classList.add('cleared');
+          if (lvl === currentLevel) btn.classList.add('active');
+          btn.disabled = locked;
+          btn.addEventListener('click', () => {
+            if (lvl > unlockedLevel) return;
+            currentLevel = lvl;
+            renderLevelSelector();
+            buildLevel(currentLevel);
+          });
+          gridEl.appendChild(btn);
+        }
+      }
+
+      function collectedCount() {
+        return keysData.filter(k => k.collected).length;
+      }
+
+      function resetGame(levelNum = currentLevel) {
+        currentLevel = Math.max(1, Math.min(unlockedLevel, levelNum));
+        buildLevel(currentLevel);
+
+        const pStart = cellToWorld(PLAYER_START_CELL[0], PLAYER_START_CELL[1]);
+        player.pos.set(pStart.x, 1.72, pStart.z);
+        player.velY = 0;
+        player.yaw = 0;
+        player.pitch = 0;
+        player.stamina = 100;
+        player.flashlightOn = true;
+        flashlight.intensity = 3.2;
+
+        const sStart = cellToWorld(SHADOW_START_CELL[0], SHADOW_START_CELL[1]);
+        shadow.pos.set(sStart.x, 0, sStart.z);
+        shadow.chaseTime = 0;
+        shadow.repathTimer = 0;
+        shadow.nextCell = null;
+        shadow.rageTimer = 0;
+        shadow.rageStacks = 0;
+        shadow.aiState = 'hunt';
+        shadow.searchTimer = 0;
+        shadow.searchGrowlCooldown = 0;
+        shadow.lastKnownCell = null;
+        shadow.lastKnownPos = null;
+        eyeMat.color.setHex(0xdc2626);
+        shadowGroup.scale.set(1, 1, 1);
+
+        elFlash.style.background = 'rgba(255,255,255,0)';
+        elPrompt.classList.add('hidden');
+        jumpscareTimer = 0;
+        proxShake = 0;
+        document.getElementById('hud-level').textContent = `${currentLevel} / ${TOTAL_LEVELS}`;
+        document.getElementById('hud-keys').textContent = '0 / 5';
+        document.getElementById('hud-goal').textContent = 'اجمع 5 مفاتيح';
+      }
+
+      function startGame(levelNum = currentLevel) {
+        if (!platformMode) platformMode = 'pc';
+        audio.init();
+        resetGame(levelNum);
+        gameState = 'playing';
+        elPlatform.classList.add('hidden');
+        elStart.classList.add('hidden');
+        elGameOver.classList.add('hidden');
+        elVictory.classList.add('hidden');
+        elHud.classList.remove('hidden');
+        elMobileControls.classList.toggle('hidden', platformMode !== 'mobile');
+        elCrosshair.classList.remove('hidden');
+        if (platformMode === 'pc' && canvas.requestPointerLock) {
+          try { canvas.requestPointerLock(); } catch (e) {}
+        }
+      }
+
+      function triggerGameOver() {
+        if (gameState !== 'playing') return;
+        gameState = 'jumpscare';
+        jumpscareTimer = 1.05;
+        audio.playJumpscare();
+        elPrompt.classList.add('hidden');
+        elMobileControls.classList.add('hidden');
+        elFlash.style.background = 'rgba(220, 38, 38, 0.68)';
+        elVignette.style.opacity = '1';
+        if (document.exitPointerLock) {
+          try { document.exitPointerLock(); } catch (e) {}
+        }
+        elHud.classList.add('hidden');
+        elCrosshair.classList.add('hidden');
+      }
+
+      function finishGameOverScreen() {
+        gameState = 'gameover';
+        document.getElementById('gameover-reason').textContent =
+          `أمسك بك الظل في المرحلة ${currentLevel}. جمعت ${collectedCount()} من 5 مفاتيح.`;
+        elGameOver.classList.remove('hidden');
+      }
+
+      function triggerVictory() {
+        if (gameState !== 'playing') return;
+        gameState = 'victory';
+        audio.playKeyPickup();
+        elPrompt.classList.add('hidden');
+        if (document.exitPointerLock) {
+          try { document.exitPointerLock(); } catch (e) {}
+        }
+
+        const hasNext = currentLevel < TOTAL_LEVELS;
+        if (hasNext && unlockedLevel < currentLevel + 1) {
+          unlockedLevel = currentLevel + 1;
+          saveUnlockedLevel(unlockedLevel);
+        }
+        renderLevelSelector();
+
+        const nextBtn = document.getElementById('btn-next-level');
+        if (hasNext) {
+          nextBtn.classList.remove('hidden');
+          nextBtn.textContent = `المرحلة التالية (${currentLevel + 1})`;
+          document.getElementById('victory-summary').textContent =
+            `أحسنت! أنهيت المرحلة ${currentLevel} في ${Math.round(shadow.chaseTime)} ثانية، وتم فتح المرحلة ${currentLevel + 1}.`;
+        } else {
+          nextBtn.classList.add('hidden');
+          document.getElementById('victory-summary').textContent =
+            `أسطوري! أنهيت جميع المراحل العشرين ونجوت من الظلمة بالكامل.`;
+        }
+        elHud.classList.add('hidden');
+        elMobileControls.classList.add('hidden');
+        elCrosshair.classList.add('hidden');
+        elVictory.classList.remove('hidden');
+      }
+
+      function handleInteract() {
+        if (gameState !== 'playing') return;
+
+        for (const k of keysData) {
+          if (!k.collected && Math.hypot(k.x - player.pos.x, k.z - player.pos.z) < 3.4) {
+            k.collected = true;
+            k.mesh.visible = false;
+            audio.playKeyPickup();
+            shadow.rageTimer = 6.5;
+            shadow.rageStacks += 1;
+            audio.playRageRoar();
+            elFlash.style.background = 'rgba(185, 28, 28, 0.35)';
+            const count = collectedCount();
+            document.getElementById('hud-keys').textContent = `${count} / 5`;
+            document.getElementById('hud-goal').textContent = count >= 5 ? 'افتح باب الخروج!' : `اجمع ${5 - count} مفاتيح`;
+            return;
+          }
+        }
+
+        for (const sd of secretDoors) {
+          if (!sd.open && Math.hypot(sd.x - player.pos.x, sd.z - player.pos.z) < 4.2) {
+            sd.open = true;
+            sd.mesh.visible = false;
+            audio.playDoor(true);
+            return;
+          }
+        }
+
+        const exitPos = cellToWorld(EXIT_CELL[0], EXIT_CELL[1]);
+        if (Math.hypot(exitPos.x - player.pos.x, exitPos.z - player.pos.z) < 5.6) {
+          if (collectedCount() >= 5) {
+            exitOpen = true;
+            if (exitDoorMesh) exitDoorMesh.visible = false;
+            audio.playDoor(true);
+            triggerVictory();
+          } else {
+            audio.playDoor(false);
+          }
+        }
+      }
+
+      document.getElementById('btn-start').addEventListener('click', () => startGame(currentLevel));
+      document.getElementById('btn-retry-lose').addEventListener('click', () => startGame(currentLevel));
+      document.getElementById('btn-retry-win').addEventListener('click', () => startGame(currentLevel));
+      document.getElementById('btn-next-level').addEventListener('click', () => {
+        if (currentLevel < TOTAL_LEVELS) startGame(currentLevel + 1);
+      });
+      document.getElementById('btn-mute').addEventListener('click', (e) => {
+        audio.init();
+        audio.setMuted(!audio.muted);
+        e.target.textContent = audio.muted ? 'الصوت: مكتوم' : 'الصوت: تشغيل';
+      });
+
+      window.addEventListener('keydown', (e) => {
+        keysPressed[e.code] = true;
+        if (gameState !== 'playing') return;
+        if (e.code === 'KeyE') handleInteract();
+        if (e.code === 'KeyF') {
+          player.flashlightOn = !player.flashlightOn;
+          flashlight.intensity = player.flashlightOn ? 3.2 : 0;
+        }
+        if (e.code === 'Space' && player.grounded) {
+          player.velY = 6.2;
+          player.grounded = false;
+        }
+      });
+      window.addEventListener('keyup', (e) => { keysPressed[e.code] = false; });
+
+      // تحكم الماوس والسحب (PC)
+      canvas.addEventListener('mousedown', (e) => {
+        if (gameState !== 'playing') return;
+        audio.init();
+        if (platformMode === 'pc' && document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+          try { canvas.requestPointerLock(); } catch (err) {}
+        }
+        isDragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+      });
+      window.addEventListener('mouseup', () => { isDragging = false; });
+      window.addEventListener('mousemove', (e) => {
+        if (gameState !== 'playing') return;
+        const sens = 0.0026;
+        if (document.pointerLockElement === canvas) {
+          player.yaw -= e.movementX * sens;
+          player.pitch = THREE.MathUtils.clamp(player.pitch - e.movementY * sens, -1.35, 1.35);
+        } else if (isDragging) {
+          player.yaw -= (e.clientX - lastX) * sens * 1.4;
+          player.pitch = THREE.MathUtils.clamp(player.pitch - (e.clientY - lastY) * sens * 1.4, -1.35, 1.35);
+          lastX = e.clientX;
+          lastY = e.clientY;
+        }
+      });
+
+      // تحكم اللمس والسحب (Mobile)
+      document.querySelectorAll('.m-btn').forEach((btn) => {
+        const code = btn.dataset.key;
+        const onDown = (e) => { e.preventDefault(); e.stopPropagation(); audio.init(); keysPressed[code] = true; };
+        const onUp = (e) => { e.preventDefault(); e.stopPropagation(); keysPressed[code] = false; };
+        btn.addEventListener('touchstart', onDown, { passive: false });
+        btn.addEventListener('touchend', onUp, { passive: false });
+        btn.addEventListener('touchcancel', onUp, { passive: false });
+        btn.addEventListener('mousedown', onDown);
+        btn.addEventListener('mouseup', onUp);
+        btn.addEventListener('mouseleave', onUp);
+      });
+
+      const mInteract = document.getElementById('m-interact');
+      if (mInteract) {
+        const triggerInteract = (e) => { e.preventDefault(); e.stopPropagation(); audio.init(); handleInteract(); };
+        mInteract.addEventListener('touchstart', triggerInteract, { passive: false });
+        mInteract.addEventListener('click', triggerInteract);
+      }
+      const mSprint = document.getElementById('m-sprint');
+      if (mSprint) {
+        const sprintOn = (e) => { e.preventDefault(); e.stopPropagation(); audio.init(); keysPressed['ShiftLeft'] = true; };
+        const sprintOff = (e) => { e.preventDefault(); e.stopPropagation(); keysPressed['ShiftLeft'] = false; };
+        mSprint.addEventListener('touchstart', sprintOn, { passive: false });
+        mSprint.addEventListener('touchend', sprintOff, { passive: false });
+        mSprint.addEventListener('touchcancel', sprintOff, { passive: false });
+        mSprint.addEventListener('mousedown', sprintOn);
+        mSprint.addEventListener('mouseup', sprintOff);
+        mSprint.addEventListener('mouseleave', sprintOff);
+      }
+      const mJump = document.getElementById('m-jump');
+      if (mJump) {
+        const triggerJump = (e) => {
+          e.preventDefault(); e.stopPropagation(); audio.init();
+          if (gameState === 'playing' && player.grounded) {
+            player.velY = 6.2;
+            player.grounded = false;
+          }
+        };
+        mJump.addEventListener('touchstart', triggerJump, { passive: false });
+        mJump.addEventListener('click', triggerJump);
+      }
+      const mFlashBtn = document.getElementById('m-flash');
+      if (mFlashBtn) {
+        const triggerFlash = (e) => {
+          e.preventDefault(); e.stopPropagation(); audio.init();
+          if (gameState === 'playing') {
+            player.flashlightOn = !player.flashlightOn;
+            flashlight.intensity = player.flashlightOn ? 3.2 : 0;
+          }
+        };
+        mFlashBtn.addEventListener('touchstart', triggerFlash, { passive: false });
+        mFlashBtn.addEventListener('click', triggerFlash);
+      }
+
+      canvas.addEventListener('touchstart', (e) => {
+        if (gameState !== 'playing' || touchLookId !== null) return;
+        const t = e.changedTouches[0];
+        if (!t) return;
+        audio.init();
+        touchLookId = t.identifier;
+        lastTouchX = t.clientX;
+        lastTouchY = t.clientY;
+      }, { passive: true });
+
+      canvas.addEventListener('touchmove', (e) => {
+        if (gameState !== 'playing' || touchLookId === null) return;
+        for (const t of e.changedTouches) {
+          if (t.identifier === touchLookId) {
+            const dx = t.clientX - lastTouchX;
+            const dy = t.clientY - lastTouchY;
+            player.yaw -= dx * 0.0055;
+            player.pitch = THREE.MathUtils.clamp(player.pitch - dy * 0.005, -1.35, 1.35);
+            lastTouchX = t.clientX;
+            lastTouchY = t.clientY;
+            break;
+          }
+        }
+      }, { passive: true });
+
+      const endTouchLook = (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === touchLookId) {
+            touchLookId = null;
+            break;
+          }
+        }
+      };
+      canvas.addEventListener('touchend', endTouchLook, { passive: true });
+      canvas.addEventListener('touchcancel', endTouchLook, { passive: true });
+
+      // =========================================================
+      // 7. التصادم، خط الرؤية، الرادار، وحلقة الحركة
+      // =========================================================
+      function collidesWall(x, z) {
+        const radius = 0.65;
+        for (const b of wallBoxes) {
+          if (x + radius > b.minX && x - radius < b.maxX && z + radius > b.minZ && z - radius < b.maxZ) {
+            return true;
+          }
+        }
+        for (const sd of secretDoors) {
+          if (!sd.open) {
+            const half = CELL * 0.48;
+            if (x + radius > sd.x - half && x - radius < sd.x + half && z + radius > sd.z - half && z - radius < sd.z + half) {
+              return true;
+            }
+          }
+        }
+        if (!exitOpen) {
+          const ex = cellToWorld(EXIT_CELL[0], EXIT_CELL[1]);
+          if (Math.hypot(x - ex.x, z - ex.z) < CELL * 0.55) return true;
+        }
+        return false;
+      }
+
+      function hasLineOfSight(x1, z1, x2, z2) {
+        const dist = Math.hypot(x2 - x1, z2 - z1);
+        const steps = Math.max(1, Math.ceil(dist / 1.1));
+        for (let i = 1; i < steps; i++) {
+          const t = i / steps;
+          const sx = x1 + (x2 - x1) * t;
+          const sz = z1 + (z2 - z1) * t;
+          if (collidesWall(sx, sz)) return false;
+        }
+        return true;
+      }
+
+      function drawRadar() {
+        if (!radarCtx) return;
+        const w = 112, h = 112;
+        const cx = w / 2, cy = h / 2;
+        const scale = 3.2;
+        radarCtx.clearRect(0, 0, w, h);
+        radarCtx.fillStyle = 'rgba(6, 7, 10, 0.88)';
+        radarCtx.beginPath();
+        radarCtx.arc(cx, cy, cx - 2, 0, Math.PI * 2);
+        radarCtx.fill();
+
+        const cosY = Math.cos(player.yaw), sinY = Math.sin(player.yaw);
+        const toRadar = (wx, wz) => {
+          const dx = (wx - player.pos.x) / CELL;
+          const dz = (wz - player.pos.z) / CELL;
+          const rx = dx * cosY - dz * sinY;
+          const rz = dx * sinY + dz * cosY;
+          return [cx + rx * scale, cy + rz * scale];
+        };
+
+        for (const k of keysData) {
+          if (k.collected) continue;
+          const [kx, ky] = toRadar(k.x, k.z);
+          if (Math.hypot(kx - cx, ky - cy) < cx - 6) {
+            radarCtx.fillStyle = '#facc15';
+            radarCtx.beginPath();
+            radarCtx.arc(kx, ky, 3, 0, Math.PI * 2);
+            radarCtx.fill();
+          }
+        }
+
+        const [sx, sy] = toRadar(shadow.pos.x, shadow.pos.z);
+        const sDist = Math.hypot(sx - cx, sy - cy);
+        const clampedR = Math.min(sDist, cx - 7);
+        const ang = Math.atan2(sy - cy, sx - cx);
+        radarCtx.fillStyle = shadow.rageTimer > 0 ? '#ff2a2a' : '#ef4444';
+        radarCtx.beginPath();
+        radarCtx.arc(cx + Math.cos(ang) * clampedR, cy + Math.sin(ang) * clampedR, 4.2, 0, Math.PI * 2);
+        radarCtx.fill();
+
+        radarCtx.fillStyle = '#f8fafc';
+        radarCtx.beginPath();
+        radarCtx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+        radarCtx.fill();
+      }
+
+      let lastTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        keysData.forEach((k, idx) => {
+          if (!k.collected) {
+            k.mesh.rotation.y += dt * 2.2;
+            k.mesh.position.y = 1.15 + Math.sin(now * 0.004 + idx) * 0.14;
+          }
+        });
+
+        batsData.forEach((b) => {
+          const distToPlayer = Math.hypot(b.group.position.x - player.pos.x, b.group.position.z - player.pos.z);
+          if (gameState === 'playing' && distToPlayer < 6.5 && b.scaredTimer <= 0.1) {
+            b.scaredTimer = 2.6;
+            audio.tone(420, 0.12, 'triangle', 0.04, 680);
+          }
+          if (b.scaredTimer > 0) {
+            b.scaredTimer = Math.max(0, b.scaredTimer - dt);
+            const flap = Math.sin(now * 0.045 + b.phase) * 0.72;
+            b.leftWing.rotation.z = flap;
+            b.rightWing.rotation.z = -flap;
+            b.group.position.y = THREE.MathUtils.lerp(b.group.position.y, b.baseY - 0.85 + Math.sin(now * 0.02 + b.phase) * 0.18, dt * 6);
+          } else {
+            const idleFlap = Math.sin(now * 0.006 + b.phase) * 0.12;
+            b.leftWing.rotation.z = idleFlap;
+            b.rightWing.rotation.z = -idleFlap;
+            b.group.position.y = THREE.MathUtils.lerp(b.group.position.y, b.baseY, dt * 4);
+          }
+        });
+
+        let shadowDist = Math.hypot(shadow.pos.x - player.pos.x, shadow.pos.z - player.pos.z);
+
+        if (gameState === 'playing') {
+          const sprinting = (keysPressed['ShiftLeft'] || keysPressed['ShiftRight']) && player.stamina > 2;
+          const moveSpeed = sprinting ? 8.2 : 5.1;
+
+          let forward = 0, strafe = 0;
+          if (keysPressed['KeyW'] || keysPressed['ArrowUp']) forward += 1;
+          if (keysPressed['KeyS'] || keysPressed['ArrowDown']) forward -= 1;
+          if (keysPressed['KeyD'] || keysPressed['ArrowRight']) strafe += 1;
+          if (keysPressed['KeyA'] || keysPressed['ArrowLeft']) strafe -= 1;
+
+          const moving = forward !== 0 || strafe !== 0;
+          if (moving && sprinting) {
+            player.stamina = Math.max(0, player.stamina - dt * 28);
+          } else {
+            player.stamina = Math.min(100, player.stamina + dt * (moving ? 9 : 20));
+          }
+          document.getElementById('stamina-bar').style.width = `${player.stamina}%`;
+
+          if (moving) {
+            const len = Math.hypot(forward, strafe);
+            forward /= len; strafe /= len;
+            const sinY = Math.sin(player.yaw), cosY = Math.cos(player.yaw);
+            const moveX = (-sinY * forward + cosY * strafe) * moveSpeed * dt;
+            const moveZ = (-cosY * forward - sinY * strafe) * moveSpeed * dt;
+
+            if (!collidesWall(player.pos.x + moveX, player.pos.z)) player.pos.x += moveX;
+            if (!collidesWall(player.pos.x, player.pos.z + moveZ)) player.pos.z += moveZ;
+          }
+
+          player.velY -= 16.5 * dt;
+          player.pos.y += player.velY * dt;
+          if (player.pos.y <= 1.72) {
+            player.pos.y = 1.72;
+            player.velY = 0;
+            player.grounded = true;
+          }
+
+          shadow.chaseTime += dt;
+          if (shadow.rageTimer > 0) {
+            shadow.rageTimer = Math.max(0, shadow.rageTimer - dt);
+          }
+          const isRaging = shadow.rageTimer > 0;
+          eyeMat.color.setHex(isRaging ? 0xff0000 : 0xdc2626);
+          const rageScale = isRaging ? 1.12 + Math.sin(now * 0.025) * 0.05 : 1;
+          shadowGroup.scale.set(rageScale, rageScale, rageScale);
+
+          const baseSpeed = 3.5 + (currentLevel - 1) * 0.14 + shadow.chaseTime * 0.03 + collectedCount() * 0.22;
+          const rageBonus = isRaging ? 1.9 + shadow.rageStacks * 0.22 : 0;
+          const canSeePlayer = shadowDist < 26 && hasLineOfSight(shadow.pos.x, shadow.pos.z, player.pos.x, player.pos.z);
+
+          if (canSeePlayer || isRaging) {
+            shadow.aiState = 'hunt';
+            shadow.searchTimer = 0;
+            shadow.lastKnownPos = player.pos.clone();
+            shadow.lastKnownCell = worldToCell(player.pos.x, player.pos.z);
+          } else if (shadow.aiState === 'hunt' && shadow.lastKnownPos) {
+            shadow.aiState = 'search';
+            shadow.searchTimer = 4.2;
+            shadow.searchGrowlCooldown = 0.6;
+          }
+
+          if (shadow.aiState === 'search') {
+            shadow.searchTimer -= dt;
+            shadow.searchGrowlCooldown -= dt;
+            if (shadow.searchGrowlCooldown <= 0 && shadowDist < 24) {
+              audio.playSearchGrowl();
+              shadow.searchGrowlCooldown = 2.1;
+            }
+            if (shadow.searchTimer <= 0) {
+              shadow.aiState = 'hunt';
+              shadow.lastKnownCell = null;
+              shadow.lastKnownPos = null;
+            }
+          }
+
+          const stateSpeedMult = shadow.aiState === 'search' ? 0.72 : 1.0;
+          const shadowSpeed = Math.min(10.4, (baseSpeed + rageBonus) * stateSpeedMult);
+
+          shadow.repathTimer -= dt;
+          if (shadow.repathTimer <= 0) {
+            shadow.repathTimer = 0.28;
+            const sCell = worldToCell(shadow.pos.x, shadow.pos.z);
+            const goalCell = (shadow.aiState === 'search' && shadow.lastKnownCell)
+              ? shadow.lastKnownCell
+              : worldToCell(player.pos.x, player.pos.z);
+            shadow.nextCell = computeNextShadowCell(sCell.r, sCell.c, goalCell.r, goalCell.c);
+          }
+
+          let targetX = player.pos.x, targetZ = player.pos.z;
+          if (shadow.aiState === 'search' && shadow.lastKnownPos) {
+            const distToLast = Math.hypot(shadow.lastKnownPos.x - shadow.pos.x, shadow.lastKnownPos.z - shadow.pos.z);
+            if (distToLast < CELL * 0.9) {
+              const sweepAngle = now * 0.0024;
+              targetX = shadow.lastKnownPos.x + Math.cos(sweepAngle) * 1.4;
+              targetZ = shadow.lastKnownPos.z + Math.sin(sweepAngle) * 1.4;
+            } else if (shadow.nextCell) {
+              const wNext = cellToWorld(shadow.nextCell[0], shadow.nextCell[1]);
+              targetX = wNext.x;
+              targetZ = wNext.z;
+            }
+          } else if (shadow.nextCell) {
+            const wNext = cellToWorld(shadow.nextCell[0], shadow.nextCell[1]);
+            targetX = wNext.x;
+            targetZ = wNext.z;
+          }
+
+          const dx = targetX - shadow.pos.x;
+          const dz = targetZ - shadow.pos.z;
+          const dLen = Math.hypot(dx, dz) || 1;
+          shadow.pos.x += (dx / dLen) * shadowSpeed * dt;
+          shadow.pos.z += (dz / dLen) * shadowSpeed * dt;
+          const jitter = (isRaging || shadowDist < 9) ? (Math.random() - 0.5) * 0.08 : 0;
+          shadowGroup.position.set(shadow.pos.x + jitter, Math.sin(now * 0.01) * 0.06, shadow.pos.z + jitter);
+          shadowGroup.lookAt(player.pos.x, 0, player.pos.z);
+
+          const closeFactor = Math.max(0, Math.min(1, 1 - shadowDist / 16));
+          const armSwing = Math.sin(now * 0.018) * (0.14 + closeFactor * 0.22);
+          leftArm.rotation.x = Math.PI * 0.44 + armSwing;
+          rightArm.rotation.x = Math.PI * 0.44 - armSwing;
+          mouthMesh.scale.y = 1 + closeFactor * 2.2 + (isRaging ? 1.4 : 0);
+          auraMesh.scale.setScalar(1 + closeFactor * 0.35 + Math.sin(now * 0.02) * 0.08);
+          shadowFaceLight.intensity = isRaging ? 3.5 : (shadow.aiState === 'search' ? 0.85 : 1.1 + closeFactor * 2.2);
+
+          shadowDist = Math.hypot(shadow.pos.x - player.pos.x, shadow.pos.z - player.pos.z);
+          const danger = Math.max(0, Math.min(1, 1 - shadowDist / 24));
+          elVignette.style.opacity = String(danger * (isRaging ? 0.94 : 0.72));
+
+          const shadowHud = document.getElementById('hud-shadow');
+          if (isRaging) {
+            shadowHud.textContent = 'غاضب!';
+            shadowHud.style.color = '#ff4d4d';
+          } else if (shadow.aiState === 'search') {
+            shadowHud.textContent = 'يبحث عنك...';
+            shadowHud.style.color = '#fb923c';
+          } else if (shadowDist < 11) {
+            shadowHud.textContent = 'قريب جدًا';
+            shadowHud.style.color = '#ef4444';
+          } else if (shadowDist < 22) {
+            shadowHud.textContent = 'يطاردك';
+            shadowHud.style.color = '#facc15';
+          } else {
+            shadowHud.textContent = 'بعيد';
+            shadowHud.style.color = '#cbd5e1';
+          }
+
+          let promptText = '';
+          for (const k of keysData) {
+            if (!k.collected && Math.hypot(k.x - player.pos.x, k.z - player.pos.z) < 3.4) {
+              promptText = 'اضغط E لالتقاط المفتاح (سيغضب الظل!)';
+              break;
+            }
+          }
+          if (!promptText) {
+            for (const sd of secretDoors) {
+              if (!sd.open && Math.hypot(sd.x - player.pos.x, sd.z - player.pos.z) < 4.2) {
+                promptText = 'اضغط E لفتح الممر السري';
+                break;
+              }
+            }
+          }
+          const exitW = cellToWorld(EXIT_CELL[0], EXIT_CELL[1]);
+          if (!promptText && Math.hypot(exitW.x - player.pos.x, exitW.z - player.pos.z) < 5.6) {
+            promptText = collectedCount() >= 5 ? 'اضغط E لفتح باب الخروج والهروب' : `اجمع 5 مفاتيح أولاً (${collectedCount()}/5)`;
+          }
+          if (promptText) {
+            elPrompt.textContent = promptText;
+            elPrompt.classList.remove('hidden');
+          } else {
+            elPrompt.classList.add('hidden');
+          }
+
+          proxShake = (shadowDist < 8.5 || isRaging)
+            ? ((isRaging ? 0.038 : 0.024) * Math.max(0.35, 1 - shadowDist / 10))
+            : 0;
+          elFlash.style.background = isRaging
+            ? `rgba(185, 28, 28, ${0.1 + 0.09 * Math.sin(now * 0.022)})`
+            : (shadowDist < 8 ? `rgba(127, 29, 29, ${0.06 * Math.abs(Math.sin(now * 0.015))})` : 'rgba(255, 255, 255, 0)');
+
+          audio.update(dt, moving, sprinting, shadowDist, player.stamina);
+          drawRadar();
+
+          if (shadowDist < 1.45) {
+            triggerGameOver();
+          }
+        } else if (gameState === 'jumpscare') {
+          jumpscareTimer -= dt;
+          const forward = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ'));
+          const facePos = player.pos.clone().addScaledVector(forward, 1.05);
+          shadowGroup.position.set(
+            facePos.x + (Math.random() - 0.5) * 0.14,
+            player.pos.y - 2.15 + (Math.random() - 0.5) * 0.14,
+            facePos.z + (Math.random() - 0.5) * 0.14
+          );
+          shadowGroup.lookAt(camera.position.x, camera.position.y, camera.position.z);
+          mouthMesh.scale.y = 4.2 + Math.sin(now * 0.06) * 1.2;
+          shadowFaceLight.intensity = 4.5;
+          elFlash.style.background = `rgba(220, 38, 38, ${0.35 + 0.3 * Math.abs(Math.sin(now * 0.04))})`;
+
+          if (jumpscareTimer <= 0) {
+            finishGameOverScreen();
+          }
+        }
+
+        const bob = (gameState === 'playing' && (keysPressed['KeyW'] || keysPressed['KeyS'] || keysPressed['KeyA'] || keysPressed['KeyD']))
+          ? Math.sin(now * 0.012) * 0.05 : 0;
+        const prox = (gameState === 'playing') ? proxShake : 0;
+        const shakeX = gameState === 'jumpscare' ? (Math.random() - 0.5) * 0.16 : (Math.random() - 0.5) * prox;
+        const shakeY = gameState === 'jumpscare' ? (Math.random() - 0.5) * 0.16 : (Math.random() - 0.5) * prox;
+        camera.position.set(player.pos.x + shakeX, player.pos.y + bob + shakeY, player.pos.z);
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = player.yaw;
+        camera.rotation.x = player.pitch;
+
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      renderLevelSelector();
+      buildLevel(currentLevel);
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
